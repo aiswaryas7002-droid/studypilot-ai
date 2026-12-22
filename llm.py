@@ -7,17 +7,18 @@ from google import genai
 
 load_dotenv()
 
-# Get API key
-if os.getenv("STREAMLIT_SERVER_HEADLESS"):
+# Get API key from Streamlit Secrets first
+try:
     api_key = st.secrets["GEMINI_API_KEY"]
-else:
+except (KeyError, FileNotFoundError):
     api_key = os.getenv("GEMINI_API_KEY")
 
+# Check API key
 if not api_key:
     st.error("Gemini API key is missing. Check your configuration.")
     st.stop()
 
-# Initialize Gemini
+# Initialize Gemini client
 client = genai.Client(api_key=api_key)
 
 MODEL = "gemini-3.5-flash-lite"
@@ -38,13 +39,10 @@ def ask_gemini(question):
             raise RuntimeError("Gemini returned an empty response.")
 
         except Exception as e:
-            error_message = str(e)
+            if "503" in str(e) and attempt < 2:
+                time.sleep(5 * (attempt + 1))
 
-            if "503" in error_message and attempt < 2:
-                wait_time = 5 * (attempt + 1)
-                time.sleep(wait_time)
-
-            elif "503" in error_message:
+            elif "503" in str(e):
                 raise RuntimeError(
                     "Gemini is busy. Please try again later."
                 ) from e
